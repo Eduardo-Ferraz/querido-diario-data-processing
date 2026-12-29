@@ -24,8 +24,9 @@ class ESAssociacaoMunicipiosSegmenter(AssociationSegmenter):
       ato vem em seguida. Sem nenhuma dessas marcas, vale só antes de um tipo de
       ato conhecido.
 
-    Consórcios e entidades municipais (fundos, institutos de previdência,
-    serviços de água) têm seções próprias e ficam fora dos segmentos.
+    Os consórcios ficam fora dos segmentos. As entidades municipais (fundos,
+    institutos de previdência, serviços de água) também ficam fora no formato
+    atual, em que têm seção própria. No antigo, vinham na página do município.
     """
 
     STATE_CODE = "ES"
@@ -33,7 +34,7 @@ class ESAssociacaoMunicipiosSegmenter(AssociationSegmenter):
     CITY_SECTIONS = {"Prefeituras", "Câmaras"}
     OTHER_SECTIONS = {"Entidades Municipais", "Consórcios Intermunicipais"}
 
-    RE_OLD_LAYOUT = re.compile(r"^\s*www\.diariomunicipal\.es\.gov\.br\s*$", re.M)
+    OLD_LAYOUT_SITE = "www.diariomunicipal.es.gov.br"
     RE_OLD_PAGE_NUMBER = re.compile(r"Página \d+")
     RE_PAGE_HEADER_PART = re.compile(
         r"""
@@ -155,7 +156,7 @@ class ESAssociacaoMunicipiosSegmenter(AssociationSegmenter):
         (line index, None) where a section without cities starts
         """
         filled = [(i, line.strip()) for i, line in enumerate(lines) if line.strip()]
-        is_old_layout = self.RE_OLD_LAYOUT.search("\n".join(lines)) is not None
+        is_old_layout = any(line == self.OLD_LAYOUT_SITE for _, line in filled)
         slugs = self._get_slugs_by_name_key()
         inside_cities = is_old_layout
 
