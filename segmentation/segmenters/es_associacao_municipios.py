@@ -19,9 +19,10 @@ class ESAssociacaoMunicipiosSegmenter(AssociationSegmenter):
     - até meados de 2021, cada município abre uma página. O título vem depois de
       "Página N" e antes de "Prefeitura", "Câmara Municipal" ou outro órgão;
     - depois disso, os municípios ficam dentro das seções "Prefeituras" e
-      "Câmaras". O título vem depois do "Protocolo N" que encerra o ato anterior,
-      do cabeçalho da página ou do nome da seção, e antes do tipo do ato. Se o
-      fim do ato anterior não aparece, vale só antes de um tipo de ato conhecido.
+      "Câmaras". O título vem depois do "Protocolo N" que encerra o ato anterior.
+      Também vale depois do cabeçalho da página ou do nome da seção, se o tipo do
+      ato vem em seguida. Sem nenhuma dessas marcas, vale só antes de um tipo de
+      ato conhecido.
 
     Consórcios e entidades municipais (fundos, institutos de previdência,
     serviços de água) têm seções próprias e ficam fora dos segmentos.
@@ -179,7 +180,9 @@ class ESAssociacaoMunicipiosSegmenter(AssociationSegmenter):
             if not (inside_cities and territory_slug):
                 continue
 
-            if self._is_boundary(previous):
+            if self.RE_ACT_END.fullmatch(previous):
+                is_title = True
+            elif self._is_boundary(previous):
                 is_title = self.RE_ACT_TYPE.fullmatch(following) is not None
             else:
                 is_title = (
