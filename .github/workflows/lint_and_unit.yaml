@@ -76,7 +76,7 @@ jobs:
           - 9200:9200
 
       apache-tika:
-        image: ghcr.io/${{ github.repository }}/apache-tika:latest
+        image: ghcr.io/okfn-brasil/querido-diario-data-processing/apache-tika:latest
         ports:
           - 9998:9998
 

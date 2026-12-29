@@ -34,38 +34,61 @@ class ESAssociacaoMunicipiosSegmenter(AssociationSegmenter):
 
     RE_OLD_LAYOUT = re.compile(r"^\s*www\.diariomunicipal\.es\.gov\.br\s*$", re.M)
     RE_OLD_PAGE_NUMBER = re.compile(r"Página \d+")
-    RE_PAGE_HEADER = re.compile(
+    RE_PAGE_HEADER_PART = re.compile(
         r"""
-        DOM/ES\s-\sEdição\sN.*                             # DOM/ES - Edição Nº3.125
+        DOM/ES\s-\sEdição\sN[º°]\s?[\d.]+                               # DOM/ES - Edição Nº3.125
         |(?:Vitória,\s)?\w+(?:-feira)?,\s\d{1,2}\sde\s\w+\sde\s\d{4}  # quarta-feira, 11 de Novembro de 2026
         |www\.amunes\.es\.gov\.br
-        |\d{1,4}                                           # número da página
-        |Assinado\sdigitalmente\spelo\sDIO.*
         """,
         re.VERBOSE,
     )
+    RE_PAGE_NUMBER = re.compile(r"\d{1,4}")
     # Às vezes o protocolo fica na mesma linha da assinatura
     RE_ACT_END = re.compile(r"(?:.*\s)?Protocolo \d+")
+    RE_SIGNATURE = re.compile(r"Assinado digitalmente pelo DIO.*")
     # Tipo do ato: linha curta, iniciada por maiúscula, sem números nem pontuação
     RE_ACT_TYPE = re.compile(r"[A-ZÀ-Ú][a-zà-ú]+(?:[ /-][A-Za-zÀ-ú/]+){0,6}")
     KNOWN_ACT_TYPES = {
         "Aditivo",
+        "Adiamento de Licitação",
         "Adjudicação e/ou Homologação",
+        "Apostilamento",
+        "Ata Registro de Preço",
+        "Ata de Registro de Preço",
         "Aviso de Licitação",
+        "Cancelamento de Licitação",
+        "Chamada Pública",
+        "Coleta de Preços",
+        "Comunicado",
+        "Comunicados",
         "Contrato",
         "Convocação",
+        "Convênio",
         "Decreto",
         "Deliberação",
+        "Despacho",
         "Dispensa de Licitação",
         "Edital",
         "Errata",
         "Inexigibilidade de Licitação",
+        "Instrução de Serviço",
+        "Intimação",
         "Lei",
+        "Ordem de Fornecimento",
+        "Ordem de Serviço",
+        "Outros Atos Oficiais",
+        "Pesquisa de Preço",
         "Portaria",
+        "Relatório",
+        "Relatórios",
         "Resolução",
         "Resultado de Licitação",
+        "Revogação de Licitação",
+        "Suspensão de Licitação",
         "Termos",
     }
+    # Nome de órgão quebrado em duas linhas: "Fundo Municipal de Saúde de" / "Castelo"
+    RE_UNFINISHED_NAME = re.compile(r".*\b(?:d[aeo]s?|e)")
 
     def get_gazette_segments(self, gazette: Dict[str, Any]) -> List[Dict[str, Any]]:
         """
@@ -82,7 +105,7 @@ class ESAssociacaoMunicipiosSegmenter(AssociationSegmenter):
         Segment a association text by territory
         and returns a dict with the territory name and the text segment
         """
-        lines = text.splitlines()
+        lines = self._remove_pdf_bookmarks(text.splitlines())
         territory_to_lines: Dict[str, List[str]] = {}
         for territory_slug, start, end in self._find_blocks(lines):
             territory_to_lines.setdefault(territory_slug, []).extend(lines[start:end])
@@ -146,19 +169,38 @@ class ESAssociacaoMunicipiosSegmenter(AssociationSegmenter):
                     yield index, territory_slug
                 continue
 
-            if line in self.CITY_SECTIONS | self.OTHER_SECTIONS:
-                if self._is_boundary(previous):
-                    inside_cities = line in self.CITY_SECTIONS
-                    yield index, None
+            if line in self.OTHER_SECTIONS or (
+                line in self.CITY_SECTIONS and self._is_boundary(previous)
+            ):
+                inside_cities = line in self.CITY_SECTIONS
+                yield index, None
                 continue
 
             if not (inside_cities and territory_slug):
                 continue
 
-            if following in self.KNOWN_ACT_TYPES or (
-                self._is_boundary(previous) and self.RE_ACT_TYPE.fullmatch(following)
-            ):
+            if self._is_boundary(previous):
+                is_title = self.RE_ACT_TYPE.fullmatch(following) is not None
+            else:
+                is_title = (
+                    following in self.KNOWN_ACT_TYPES
+                    and not self.RE_UNFINISHED_NAME.fullmatch(previous)
+                )
+
+            if is_title:
                 yield index, territory_slug
+
+    def _remove_pdf_bookmarks(self, lines: List[str]) -> List[str]:
+        """
+        O Tika põe os marcadores do PDF no fim do texto. Em algumas edições eles
+        repetem o sumário, com os nomes das seções, dos municípios e dos tipos de
+        ato, e seriam lidos como publicações sem conteúdo.
+        """
+        for index in range(len(lines) - 1, -1, -1):
+            line = lines[index].strip()
+            if self.RE_ACT_END.fullmatch(line) or self.RE_SIGNATURE.fullmatch(line):
+                return lines[: index + 1]
+        return lines
 
     def _is_boundary(self, line: str) -> bool:
         return (
@@ -166,7 +208,19 @@ class ESAssociacaoMunicipiosSegmenter(AssociationSegmenter):
             or line in self.CITY_SECTIONS | self.OTHER_SECTIONS
             or line in {"Atos", "Licitações"}
             or self.RE_ACT_END.fullmatch(line) is not None
-            or self.RE_PAGE_HEADER.fullmatch(line) is not None
+            or self.RE_SIGNATURE.fullmatch(line) is not None
+            or self._is_page_header(line)
+        )
+
+    def _is_page_header(self, line: str) -> bool:
+        """
+        Em algumas páginas o cabeçalho sai repetido na mesma linha. Por isso tira
+        as partes conhecidas e vê se sobra só o número da página
+        """
+        rest, parts = self.RE_PAGE_HEADER_PART.subn("", line)
+        rest = rest.strip()
+        return (parts > 0 and not rest) or (
+            self.RE_PAGE_NUMBER.fullmatch(rest) is not None
         )
 
     def _get_slugs_by_name_key(self) -> Dict[str, str]:

@@ -1,4 +1,5 @@
 from datetime import date, datetime
+from time import perf_counter
 from unittest import TestCase
 
 from segmentation.segmenters import ESAssociacaoMunicipiosSegmenter
@@ -156,6 +157,39 @@ class ESAssociacaoMunicipiosSegmenterTests(TestCase):
         text = CURRENT_LAYOUT.replace("Protocolo 1000001\n", "")
 
         self.assertIn("PORTARIA FICTÍCIA Nº 2", self.split(text)["Castelo"])
+
+    def test_page_header_repeated_on_the_same_line(self):
+        header = "Vitória, quinta-feira, 22 de Setembro de 2022"
+        text = CURRENT_LAYOUT.replace(
+            "Protocolo 1000001\n\nCastelo\nPortaria",
+            f"{header} {header}\nCastelo\nTipo de Ato Novo",
+        )
+
+        self.assertIn("PORTARIA FICTÍCIA Nº 2", self.split(text)["Castelo"])
+
+    def test_long_lines_do_not_slow_down_the_search(self):
+        long_lines = "\n".join(["1" * 5000 + "x", "Protocolo " * 500, "a " * 5000])
+        text = CURRENT_LAYOUT.replace("DECRETO FICTÍCIO Nº 1", long_lines)
+
+        start = perf_counter()
+        self.split(text)
+
+        self.assertLess(perf_counter() - start, 2)
+
+    def test_entity_name_broken_in_two_lines_is_not_a_city(self):
+        text = CURRENT_LAYOUT.replace(
+            "Endereço da obra:\nCastelo\nTelefone (00) 0000-0000",
+            "Serviço Autônomo de Água e Esgoto de\nCastelo\nContrato\nCONTRATO 8",
+        )
+
+        self.assertIn("CONTRATO 8", self.split(text)["Afonso Cláudio"])
+
+    def test_ignores_the_pdf_bookmarks_that_tika_adds_to_the_end(self):
+        bookmarks = "Atos\nPrefeituras\nCastelo\nPortaria\nAracruz\nLei\n_Hlk1\n"
+
+        self.assertEqual(
+            self.split(CURRENT_LAYOUT), self.split(f"{CURRENT_LAYOUT}\n{bookmarks}")
+        )
 
     def test_old_layout(self):
         segments = self.split(OLD_LAYOUT)
