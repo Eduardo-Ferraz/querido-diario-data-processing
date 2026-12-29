@@ -1,0 +1,51 @@
+name: ambiente-local
+on:
+  push:
+    branches: [ci-dom-es]
+permissions:
+  contents: read
+jobs:
+  minio:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-latest, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: As imagens antigas ainda existem?
+        run: |
+          for i in quay.io/minio/minio:RELEASE.2025-09-07T16-13-09Z quay.io/minio/mc:RELEASE.2025-03-12T17-29-24Z; do
+            docker pull -q $i && echo "$i EXISTE" || echo "$i NAO BAIXA"
+          done 2>&1 | tee -a "$GITHUB_STEP_SUMMARY"
+          curl -s -o /dev/null -w "cliente mc: %{http_code}\n" https://dl.min.io/client/mc/release/linux-amd64/mc | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Sobe o MinIO do docker-compose
+        run: |
+          cp config/sample.env envvars
+          docker compose up -d --wait minio
+          docker compose ps
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.11"}
+      - name: Grava e le um arquivo com o codigo do projeto
+        env:
+          STORAGE_REGION: us-east-1
+          STORAGE_ENDPOINT: http://localhost:9000
+          STORAGE_ACCESS_KEY: minio-access-key
+          STORAGE_ACCESS_SECRET: minio-secret-key
+          STORAGE_BUCKET: queridodiariobucket
+        run: |
+          pip install -q boto3
+          python - <<'P' | tee -a "$GITHUB_STEP_SUMMARY"
+          import io, urllib.request
+          from storage import create_storage_interface
+          s = create_storage_interface()
+          s.upload_content("3200000/teste.txt", "conteúdo de teste")
+          b = io.BytesIO(); s.get_file("3200000/teste.txt", b)
+          print("lido pelo projeto:", b.getvalue().decode())
+          print("lido pelo endereço público:", urllib.request.urlopen("http://localhost:9000/queridodiariobucket/3200000/teste.txt").read().decode())
+          P
+      - name: Os dados continuam depois de recriar o servico
+        run: |
+          docker compose up -d --wait --force-recreate minio
+          curl -sf http://localhost:9000/queridodiariobucket/3200000/teste.txt | tee -a "$GITHUB_STEP_SUMMARY"

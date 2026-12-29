@@ -158,6 +158,11 @@ class ESAssociacaoMunicipiosSegmenterTests(TestCase):
 
         self.assertIn("PORTARIA FICTÍCIA Nº 2", self.split(text)["Castelo"])
 
+    def test_accepts_city_without_the_act_type(self):
+        text = CURRENT_LAYOUT.replace("Castelo\nPortaria\n", "Castelo\n")
+
+        self.assertIn("PORTARIA FICTÍCIA Nº 2", self.split(text)["Castelo"])
+
     def test_page_header_repeated_on_the_same_line(self):
         header = "Vitória, quinta-feira, 22 de Setembro de 2022"
         text = CURRENT_LAYOUT.replace(
