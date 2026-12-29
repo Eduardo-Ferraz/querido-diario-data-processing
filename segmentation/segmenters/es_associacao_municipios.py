@@ -112,9 +112,12 @@ class ESAssociacaoMunicipiosSegmenter(AssociationSegmenter):
         """
         lines = text.splitlines()
         if self._is_old_layout(lines):
+            lines = self._remove_pdf_bookmarks(lines, self.RE_SIGNATURE)
             marks = self._find_old_layout_marks(lines)
         else:
-            lines = self._remove_pdf_bookmarks(lines)
+            lines = self._remove_pdf_bookmarks(
+                lines, self.RE_ACT_END, self.RE_SIGNATURE
+            )
             marks = self._find_marks(lines)
 
         territory_to_lines: Dict[str, List[str]] = {}
@@ -221,15 +224,18 @@ class ESAssociacaoMunicipiosSegmenter(AssociationSegmenter):
             if is_title:
                 yield index, territory_slug
 
-    def _remove_pdf_bookmarks(self, lines: List[str]) -> List[str]:
+    def _remove_pdf_bookmarks(
+        self, lines: List[str], *last_line_patterns: re.Pattern
+    ) -> List[str]:
         """
         O Tika põe os marcadores do PDF no fim do texto. Em algumas edições eles
         repetem o sumário, com os nomes das seções, dos municípios e dos tipos de
-        ato, e seriam lidos como publicações sem conteúdo.
+        ato, e seriam lidos como publicações sem conteúdo. Corta depois da última
+        linha que só o diário escreve
         """
         for index in range(len(lines) - 1, -1, -1):
             line = lines[index].strip()
-            if self.RE_ACT_END.fullmatch(line) or self.RE_SIGNATURE.fullmatch(line):
+            if any(pattern.fullmatch(line) for pattern in last_line_patterns):
                 return lines[: index + 1]
         return lines
 

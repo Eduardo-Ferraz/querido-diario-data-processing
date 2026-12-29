@@ -226,6 +226,11 @@ class ESAssociacaoMunicipiosSegmenterTests(TestCase):
             self.split(CURRENT_LAYOUT), self.split(f"{CURRENT_LAYOUT}\n{bookmarks}")
         )
 
+    def test_ignores_the_pdf_bookmarks_of_the_old_layout(self):
+        text = f"{OLD_LAYOUT}Assinado digitalmente pelo DIO - DEPARTAMENTO\n"
+
+        self.assertEqual(self.split(text), self.split(f"{text}_GoBack\n_Hlk1\n"))
+
     def test_old_layout(self):
         segments = self.split(OLD_LAYOUT)
 
