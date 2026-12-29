@@ -7,7 +7,11 @@ permissions:
 jobs:
   medir:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        lista: [nova1, nova2, antiga]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -20,6 +24,6 @@ jobs:
           curl -fsSL -o /tmp/tika.jar https://archive.apache.org/dist/tika/3.3.0/tika-server-standard-3.3.0.jar
           nohup java -jar /tmp/tika.jar > /tmp/tika.log 2>&1 &
           for i in $(seq 1 40); do curl -fs http://localhost:9998/version && break; sleep 2; done
-      - run: python medicao/medir_tika.py | tee /tmp/r.txt
+      - run: python medicao/medir_tika.py ${{ matrix.lista }} | tee /tmp/r.txt
       - if: always()
-        run: (echo '```'; tail -c 60000 /tmp/r.txt; echo '```') >> "$GITHUB_STEP_SUMMARY"
+        run: (echo '```'; echo ${{ matrix.lista }}; tail -c 60000 /tmp/r.txt; echo '```') >> "$GITHUB_STEP_SUMMARY"
