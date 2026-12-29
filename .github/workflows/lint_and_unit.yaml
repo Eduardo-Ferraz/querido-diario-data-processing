@@ -2,9 +2,9 @@ name: Lint and unit checks
 
 on:
   pull_request:
-    branches: [ main ]
+    branches: [ ci-dom-es ]
   push:
-    branches: [ main ]
+    branches: [ ci-dom-es ]
 
 permissions:
   contents: read
